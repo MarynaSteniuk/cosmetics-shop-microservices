@@ -1,0 +1,28 @@
+# Лаб. 10, частина 3: відкриті налаштування. Паролі, рядки підключення й ключ JWT — лише в Secrets (README.md).
+# Подвійне підкреслення = двокрапка в конфігурації .NET: services__catalog-api__http__0 -> services:catalog-api:http:0.
+# У такому самому форматі адреси передавав Aspire (Лаб. 05), тому код Gateway не змінюється.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  services__catalog-api__http__0: "http://catalog-api"     # DNS-ім'я Service catalog-api
+  services__orders-api__http__0: "http://orders-api"
+  services__reviews-api__http__0: "http://reviews-api"
+  services__aggregator__http__0: "http://aggregator"
+  services__auth-api__http__0: "http://auth-api"
+  services__payments-api__http__0: "http://payments-api"
+  Jwt__Issuer: "cosmetics-auth"
+  Jwt__Audience: "cosmetics-platform"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: catalog-config
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  Seeding__Enabled: "true"                                  # тестові товари в Production
+  ConnectionStrings__redis: "redis:6379"                    # DNS-ім'я Service redis
+  Jwt__Issuer: "cosmetics-auth"
+  Jwt__Audience: "cosmetics-platform"

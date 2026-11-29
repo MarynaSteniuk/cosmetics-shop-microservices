@@ -156,9 +156,24 @@ app.Services.GetRequiredService<IMapper>().ConfigurationProvider.AssertConfigura
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
-    await db.Database.MigrateAsync();
 
-    if (!app.Environment.IsProduction() && app.Configuration.GetValue("Seeding:Enabled", true))
+    // Лаб. 10: у Kubernetes под SQL Server може бути ще не готовий — кілька спроб замість падіння контейнера
+    for (var attempt = 1; ; attempt++)
+    {
+        try
+        {
+            await db.Database.MigrateAsync();
+            break;
+        }
+        catch (Exception ex) when (attempt < 12)
+        {
+            app.Logger.LogWarning("Database is not ready ({Message}); attempt {Attempt}/12", ex.Message, attempt);
+            await Task.Delay(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    // Лаб. 10: у Kubernetes (Production) тестові дані вмикаються явно: Seeding__Enabled=true у ConfigMap
+    if (app.Configuration.GetValue("Seeding:Enabled", !app.Environment.IsProduction()))
         await DbInitializer.SeedAsync(db);
 }
 

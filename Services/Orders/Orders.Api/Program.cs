@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.OpenApi;
 using Orders.Api.Authorization;
+using Orders.Api.Database;
 using Orders.Api.ErrorHandling;
 using Orders.Api.Grpc;
 using Orders.Api.HealthChecks;
@@ -144,6 +145,9 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 var app = builder.Build();
+
+// Лаб. 10: у Kubernetes база створюється зі скриптів db/p1 (Database:InitializeOnStartup=true)
+await OrdersDatabaseInitializer.InitializeAsync(app, connectionString);
 
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseAuthentication();

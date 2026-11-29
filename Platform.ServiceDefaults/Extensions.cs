@@ -138,6 +138,10 @@ public static class Extensions
         return builder;
     }
 
+    /// <summary>
+    /// Health endpoints Лаб. 07 реєструються в усіх середовищах (не лише Development, як у шаблоні Aspire):
+    /// Kubernetes (Лаб. 10) використовує /health/live як livenessProbe і /health/ready як readinessProbe.
+    /// </summary>
     public static WebApplication MapDefaultEndpoints(this WebApplication app)
     {
         app.MapHealthChecks(HealthEndpointPath, new HealthCheckOptions

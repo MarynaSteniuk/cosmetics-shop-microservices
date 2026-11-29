@@ -1,0 +1,42 @@
+resources:
+- deployment.yaml
+- service.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+configMapGenerator:
+- name: orders-api-env
+  literals:
+    - OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY=in_memory
+    - ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+    - HTTP_PORTS=8080
+    - ORDERSDB_HOST=sql
+    - ORDERSDB_PORT=14333
+    - ORDERSDB_USERNAME=sa
+    - ORDERSDB_PASSWORD=<redacted>
+    - ORDERSDB_URI=mssql://sa:<redacted>@sql:14333/CosmeticsOrdersDb
+    - ORDERSDB_JDBCCONNECTIONSTRING=jdbc:sqlserver://sql:14333;databaseName=CosmeticsOrdersDb;trustServerCertificate=true
+    - ORDERSDB_DATABASENAME=CosmeticsOrdersDb
+    - REDIS_HOST=redis
+    - REDIS_PORT=6379
+    - REDIS_PASSWORD=<redacted>
+    - REDIS_URI=http://:<redacted>@redis:6379
+    - MESSAGING_HOST=messaging
+    - MESSAGING_PORT=5672
+    - MESSAGING_USERNAME=guest
+    - MESSAGING_PASSWORD=<redacted>
+    - MESSAGING_URI=amqp://guest:<redacted>@messaging:5672
+    - Jwt__Issuer=cosmetics-auth
+    - Jwt__Audience=cosmetics-platform
+    - Jwt__SecretKey=<redacted>
+    - Keycloak__Realm=DevRealmDrivers
+    - KEYCLOAK_HTTP=http://keycloak:8080
+    - services__keycloak__http__0=http://keycloak:8080
+    - Database__InitializeOnStartup=true
+    - ASPNETCORE_URLS=http://+:8080;
+
+secretGenerator:
+- name: orders-api-secrets
+  envs:
+  - .orders-api.secrets

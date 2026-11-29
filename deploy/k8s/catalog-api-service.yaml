@@ -1,0 +1,15 @@
+# Лаб. 10: стабільна адреса catalog-api всередині кластера; DNS-ім'я http://catalog-api
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog-api
+  labels:
+    app: catalog-api
+spec:
+  type: ClusterIP              # доступний лише всередині кластера
+  selector:
+    app: catalog-api           # трафік іде на поди з цим лейблом
+  ports:
+  - name: http
+    port: 80                   # порт сервісу
+    targetPort: 8080           # порт контейнера
