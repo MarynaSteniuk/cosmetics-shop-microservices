@@ -4,22 +4,29 @@
 
   Запуск з кореня репозиторію (PowerShell):
     powershell -ExecutionPolicy Bypass -File deploy\k8s\create-secrets.ps1
+  Без параметрів паролі SQL Server, RabbitMQ і ключ JWT генеруються випадково (у репозиторії їх немає).
   Власні значення:
-    ... -SqlPassword "..." -RabbitPassword "..." -JwtSecret "<ключ підпису JWT з Лаб. 09>"
+    ... -SqlPassword "<пароль SQL>" -RabbitPassword "<пароль RabbitMQ>" -JwtSecret "<ключ підпису JWT з Лаб. 09>"
 #>
 param(
-    [string]$SqlPassword = "Sql!K8s2026Pass",
+    [string]$SqlPassword = "",
     [string]$RabbitUser = "cosmetics",
-    [string]$RabbitPassword = "RabbitK8s2026",
+    [string]$RabbitPassword = "",
     [string]$JwtSecret = ""
 )
 
 $ErrorActionPreference = "Stop"
 
-if ([string]::IsNullOrWhiteSpace($JwtSecret)) {
-    # Випадковий ключ HMAC-SHA256 (48 символів); той самий ключ отримують gateway і catalog-api
-    $JwtSecret = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
+function New-RandomString([int]$Length) {
+    -join ((48..57) + (65..90) + (97..122) | Get-Random -Count $Length | ForEach-Object { [char]$_ })
 }
+
+# Пароль SQL Server має містити великі й малі літери, цифру та спецсимвол
+if ([string]::IsNullOrWhiteSpace($SqlPassword)) { $SqlPassword = "Sa" + (New-RandomString 16) + "!7" }
+# Пароль RabbitMQ іде в amqp://-адресу, тому лише літери й цифри
+if ([string]::IsNullOrWhiteSpace($RabbitPassword)) { $RabbitPassword = New-RandomString 24 }
+# Ключ HMAC-SHA256 (48 символів); той самий ключ отримують gateway і catalog-api
+if ([string]::IsNullOrWhiteSpace($JwtSecret)) { $JwtSecret = New-RandomString 48 }
 
 $CatalogDb = "Server=sql,1433;Database=CosmeticsCatalogEfDb;User ID=sa;Password=$SqlPassword;TrustServerCertificate=True;Encrypt=False"
 $Messaging = "amqp://${RabbitUser}:${RabbitPassword}@rabbitmq:5672"

@@ -22,11 +22,11 @@ docker build -t gateway:v1 -f Platform.ApiGateway/Dockerfile .
 Docker Desktop бачить локальні образи без реєстру, тому в Deployment `imagePullPolicy: IfNotPresent`.
 
 ## 2. Secrets (поза репозиторієм)
-Secrets створюються лише командами kubectl. Те саме робить скрипт `create-secrets.ps1` (PowerShell):
+Secrets створюються лише командами kubectl; значень немає ні в YAML, ні в репозиторії. Те саме робить скрипт `create-secrets.ps1` (PowerShell), який без параметрів генерує випадкові паролі:
 ```powershell
-$SQL_PASSWORD   = "Sql!K8s2026Pass"
-$RABBIT_PASSWORD = "RabbitK8s2026"
-$JWT_SECRET     = "<ключ підпису JWT з Лаб. 09, не менше 32 символів>"
+$SQL_PASSWORD    = "<пароль SA: великі й малі літери, цифра, спецсимвол>"
+$RABBIT_PASSWORD = "<пароль RabbitMQ: лише літери й цифри>"
+$JWT_SECRET      = "<ключ підпису JWT з Лаб. 09, не менше 32 символів>"
 $CATALOG_DB     = "Server=sql,1433;Database=CosmeticsCatalogEfDb;User ID=sa;Password=$SQL_PASSWORD;TrustServerCertificate=True;Encrypt=False"
 
 kubectl create secret generic sql-secrets --from-literal=MSSQL_SA_PASSWORD="$SQL_PASSWORD"
