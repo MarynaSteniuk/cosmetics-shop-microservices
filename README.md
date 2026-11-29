@@ -608,3 +608,72 @@ pulumi destroy --yes       # очищення після демонстраці�
 ![Тимчасовий пароль Keycloak](docs/lab09-keycloak-temp-password.png)
 
 ![Ресурси в Dashboard](docs/lab09-aspire-resources.png)
+
+## 10. Лаб. 10. Розгортання в Kubernetes: Aspir8 (aspirate) і ручні маніфести
+
+Кластер — Kubernetes у Docker Desktop (`kubectl config use-context docker-desktop`). Перед розгортанням зупиніть `Platform.AppHost` (порти 8080, 14333 та ресурси Docker).
+
+### 10.1. Частина 1. Aspir8 (aspirate)
+Aspirate (`prom3theu5/aspirational-manifests`, v9.1.0) читає manifest AppHost (`dotnet run --publisher manifest`), збирає образи проєктів (`dotnet publish /t:PublishContainer`) і генерує Kustomize-маніфести в `Platform.AppHost/aspirate-output`.
+
+```
+dotnet tool install -g aspirate
+set DOTNET_ROLL_FORWARD=Major        # aspirate зібраний під .NET 9, на машині лише .NET 10
+cd Platform.AppHost
+aspirate init                        # один раз: реєстр не задаємо — образи лишаються в локальному Docker
+aspirate generate                    # образи + маніфести в ./aspirate-output
+aspirate apply                       # або: kubectl apply -k ./aspirate-output
+kubectl get pods,services
+kubectl port-forward service/gateway 8080:8080
+aspirate destroy                     # перед частиною 2
+```
+
+Що змінено в коді, щоб платформа працювала в кластері без Aspire:
+- `Orders.Api/Database/OrdersDatabaseInitializer.cs` — у Kubernetes немає `WithCreationScript`, тому orders-api сам створює `CosmeticsOrdersDb` зі скриптів `db/p1` (вбудовані ресурси), якщо бази ще немає (`Database__InitializeOnStartup=true` в AppHost);
+- catalog-api: seed керується `Seeding__Enabled` (у Production за замовчуванням вимкнений), повторні спроби міграції, поки SQL Server стартує;
+- health endpoints Лаб. 07 (`/health/live`, `/health/ready`) у `Platform.ServiceDefaults` зареєстровані в усіх середовищах, а не лише в Development.
+
+Aspirate шифрує лише рядки підключення і `MSSQL_SA_PASSWORD`; паролі Redis, RabbitMQ, MongoDB, Keycloak і ключ JWT він записує в `kustomization.yaml` відкритим текстом. Тому перед комітом виконується `Platform.AppHost/redact-aspirate-secrets.ps1` (значення → `<redacted>`), а `aspirate-state.json` і файли `.*.secrets` додано в `.gitignore`.
+
+![aspirate apply](docs/lab10-aspirate-pods.png)
+
+### 10.2. Частина 2. Ручне розгортання (`deploy/k8s`)
+- Багатоетапні Dockerfile: `Services/Catalog/Catalog.Api/Dockerfile`, `Platform.ApiGateway/Dockerfile` — збірка в `mcr.microsoft.com/dotnet/sdk:10.0` (спершу `.csproj` і `dotnet restore` окремим шаром), фінальний образ `mcr.microsoft.com/dotnet/aspnet:10.0` на порту 8080; `.dockerignore` не пускає в контекст `bin/obj`.
+- Deployment (2 репліки, `imagePullPolicy: IfNotPresent`, `containerPort: 8080`, `livenessProbe /health/live`, `readinessProbe /health/ready`) і ClusterIP Service (port 80 → targetPort 8080) для catalog-api і gateway; інфраструктура catalog-api — SQL Server, Redis, RabbitMQ.
+
+```
+docker build -t catalog-api:v1 -f Services/Catalog/Catalog.Api/Dockerfile .
+docker build -t gateway:v1 -f Platform.ApiGateway/Dockerfile .
+powershell -ExecutionPolicy Bypass -File deploy\k8s\create-secrets.ps1
+kubectl apply -f deploy/k8s/
+kubectl get pods,services
+```
+
+![Ручне розгортання](docs/lab10-manual-pods.png)
+
+### 10.3. Частина 3. ConfigMap, Secret, DNS
+- `deploy/k8s/configmap.yaml`: `gateway-config` — `services__catalog-api__http__0: "http://catalog-api"` та інші адреси у форматі service discovery Aspire (Лаб. 05), тому код Gateway не змінюється; `catalog-config` — Redis і seed.
+- Secrets створюються лише `kubectl create secret` (`deploy/k8s/README.md`, `create-secrets.ps1`): `catalog-secrets` (`ConnectionStrings__CatalogDb`, `ConnectionStrings__messaging`, `Jwt__SecretKey`), `gateway-secrets` (`Jwt__SecretKey` з Лаб. 09), `sql-secrets`, `rabbitmq-secrets`; підключені через `envFrom: configMapRef / secretRef`.
+- Gateway звертається до `http://catalog-api` — вбудований DNS Kubernetes перетворює ім'я на адресу Service.
+
+```powershell
+kubectl port-forward service/gateway 8080:80
+$token = .\deploy\k8s\new-dev-token.ps1      # JWT, підписаний ключем із gateway-secrets
+curl.exe -i http://localhost:8080/api/products -H "Authorization: Bearer $token"
+```
+
+![GET /api/products через port-forward](docs/lab10-products.png)
+
+Контрольні точки (видалення пода, readiness без бази, `rollout restart` після зміни ConfigMap, Base64 у Secret) — у `deploy/k8s/README.md`.
+
+### 10.4. Aspirate і ручні маніфести
+| | Aspirate | Власні маніфести |
+|---|---|---|
+| Джерело | модель AppHost (manifest), усі ресурси платформи | лише потрібні сервіси (gateway, catalog-api + інфраструктура) |
+| Образи | `dotnet publish /t:PublishContainer` без Dockerfile | багатоетапні Dockerfile |
+| Формат | Kustomize: Deployment + Service + `configMapGenerator`/`secretGenerator` на кожен ресурс | окремі YAML-файли, `kubectl apply -f` |
+| Репліки | 1, `strategy: Recreate` | 2, rolling update |
+| Пробі | немає | startup/liveness `/health/live`, readiness `/health/ready` |
+| Конфігурація | env з manifest; адреси `http://<ім'я>:8080` | ConfigMap з адресами `http://<ім'я>` (Service port 80) |
+| Секрети | шифрує рядки підключення паролем aspirate; інші паролі — відкритим текстом | Secrets лише через `kubectl create secret`, у репозиторії немає значень |
+

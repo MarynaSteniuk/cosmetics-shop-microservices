@@ -1,0 +1,14 @@
+# Лаб. 10: контекст docker build — корінь репозиторію; не копіюємо результати збірки Windows і зайве
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/*.user
+**/node_modules/
+.git/
+docs/
+infra/
+deploy/
+Platform.AppHost/aspirate-output/
+Platform.AppHost/aspirate-state.json
+**/aspirate-secrets.json

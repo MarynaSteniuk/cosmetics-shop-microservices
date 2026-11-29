@@ -1,0 +1,34 @@
+# Інфраструктура: RabbitMQ (інтеграційні події catalog-api, Лаб. 08)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rabbitmq
+  labels:
+    app: rabbitmq
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rabbitmq
+  template:
+    metadata:
+      labels:
+        app: rabbitmq
+    spec:
+      containers:
+      - name: rabbitmq
+        image: rabbitmq:4.3-management
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: amqp
+          containerPort: 5672
+        - name: management
+          containerPort: 15672
+        envFrom:
+        - secretRef:
+            name: rabbitmq-secrets             # RABBITMQ_DEFAULT_USER / RABBITMQ_DEFAULT_PASS
+        readinessProbe:
+          tcpSocket:
+            port: 5672
+          initialDelaySeconds: 10
+          periodSeconds: 10

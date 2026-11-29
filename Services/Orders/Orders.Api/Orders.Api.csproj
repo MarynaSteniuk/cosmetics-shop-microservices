@@ -27,5 +27,10 @@
   <ItemGroup>
     <Protobuf Include="Protos\orders.proto" GrpcServices="Server" />
   </ItemGroup>
+
+  <!-- Лаб. 10: скрипти бази Orders вбудовуються в збірку, щоб створити базу в Kubernetes -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\db\p1\*.sql" LogicalName="OrdersDb.%(Filename)%(Extension)" Link="Database\Scripts\%(Filename)%(Extension)" />
+  </ItemGroup>
     
 </Project>

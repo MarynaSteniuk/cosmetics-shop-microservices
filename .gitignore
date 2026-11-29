@@ -426,3 +426,9 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# Лаб. 10: Aspirate — стан із зашифрованими секретами й тимчасові файли секретів не комітимо
+Platform.AppHost/aspirate-state.json
+**/aspirate-secrets.json
+**/aspirate-output/**/.*.secrets
+Platform.AppHost/aspire-manifest.json

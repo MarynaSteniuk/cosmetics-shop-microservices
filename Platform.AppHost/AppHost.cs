@@ -4,6 +4,9 @@ var sqlPassword = builder.AddParameter("sql-password", secret: true);
 var jwtSecret = builder.AddParameter("jwt-secret", secret: true);
 var keycloakAdmin = builder.AddParameter("keycloak-admin", "admin");
 var keycloakPassword = builder.AddParameter("keycloak-password", secret: true);
+// Лаб. 10: секрет клієнта aggregator_service (IdentityServer). Локально — значення за замовчуванням,
+// у manifest значення не публікується, тож aspirate запитує його й зберігає як секрет.
+var aggregatorSecret = builder.AddParameter("aggregator-secret", "aggregator-secret", secret: true);
 
 var sql = builder.AddSqlServer("sql", sqlPassword, port: 14333)
     .WithDataVolume("cosmetics-sql-data");
@@ -44,6 +47,15 @@ var messaging = builder.AddRabbitMQ("messaging")
 var keycloak = builder.AddKeycloak("keycloak", 8080, keycloakAdmin, keycloakPassword)
     .WithDataVolume("cosmetics-keycloak-data");
 
+// Лаб. 10: у publish-режимі (manifest для aspirate) Keycloak стартує командою "start" (production),
+// яка без TLS-сертифікатів завершується помилкою. У кластері Docker Desktop дозволяємо HTTP на порту 8080.
+if (builder.ExecutionContext.IsPublishMode)
+{
+    keycloak
+        .WithEnvironment("KC_HTTP_ENABLED", "true")
+        .WithEnvironment("KC_HOSTNAME_STRICT", "false");
+}
+
 var auth = builder.AddProject<Projects.Auth_Api>("auth-api")
     .WithReference(identityDb)
     .WaitFor(identityDb)
@@ -53,6 +65,7 @@ var auth = builder.AddProject<Projects.Auth_Api>("auth-api")
 var identityServer = builder.AddProject<Projects.Platform_IdentityServer>("identityserver")
     .WithReference(identityServerDb)
     .WaitFor(identityServerDb)
+    .WithEnvironment("Clients__AggregatorSecret", aggregatorSecret)
     .WithHttpHealthCheck("/health");
 
 var orders = builder.AddProject<Projects.Orders_Api>("orders-api")
@@ -63,6 +76,8 @@ var orders = builder.AddProject<Projects.Orders_Api>("orders-api")
     .WithReference(messaging)
     .WaitFor(messaging)
     .WithPlatformAuth(jwtSecret, identityServer, keycloak)
+    // Лаб. 10: у Kubernetes немає WithCreationScript — Orders.Api створює базу сам
+    .WithEnvironment("Database__InitializeOnStartup", "true")
     .WithHttpHealthCheck("/health");
 
 var catalog = builder.AddProject<Projects.Catalog_Api>("catalog-api")
@@ -73,6 +88,8 @@ var catalog = builder.AddProject<Projects.Catalog_Api>("catalog-api")
     .WithReference(messaging)
     .WaitFor(messaging)
     .WithPlatformAuth(jwtSecret, identityServer, keycloak)
+    // Лаб. 10: тестові товари й у Production (aspirate генерує Deployment без ASPNETCORE_ENVIRONMENT)
+    .WithEnvironment("Seeding__Enabled", "true")
     .WithHttpHealthCheck("/health");
 
 var reviews = builder.AddProject<Projects.Reviews_WebApi>("reviews-api")
@@ -99,6 +116,8 @@ var aggregator = builder.AddProject<Projects.Platform_Aggregator>("aggregator")
     .WaitFor(reviews)
     .WaitFor(redis)
     .WithIdentityServerAuthority(identityServer)
+    // Лаб. 10: у Production немає appsettings.Development.json із секретом клієнта
+    .WithEnvironment("IdentityServer__ClientSecret", aggregatorSecret)
     .WithHttpHealthCheck("/health");
 
 builder.AddProject<Projects.Platform_ApiGateway>("gateway")

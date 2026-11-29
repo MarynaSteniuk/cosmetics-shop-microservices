@@ -1,0 +1,53 @@
+# Лаб. 10, частина 2: catalog-api з власного Dockerfile (Services/Catalog/Catalog.Api/Dockerfile)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-api
+  labels:
+    app: catalog-api
+spec:
+  replicas: 2                                  # Deployment завжди тримає 2 поди
+  selector:
+    matchLabels:
+      app: catalog-api
+  template:
+    metadata:
+      labels:
+        app: catalog-api
+    spec:
+      containers:
+      - name: catalog-api
+        image: catalog-api:v1
+        imagePullPolicy: IfNotPresent          # локальний образ Docker Desktop, без реєстру
+        ports:
+        - name: http
+          containerPort: 8080
+        envFrom:
+        - configMapRef:
+            name: catalog-config               # відкриті налаштування (configmap.yaml)
+        - secretRef:
+            name: catalog-secrets              # рядки підключення і ключ JWT (kubectl create secret)
+        startupProbe:                          # перший старт: міграції EF Core і seed можуть тривати довше
+          httpGet:
+            path: /health/live
+            port: 8080
+          periodSeconds: 5
+          failureThreshold: 36
+        livenessProbe:                         # Лаб. 07: збій -> перезапуск контейнера
+          httpGet:
+            path: /health/live
+            port: 8080
+          periodSeconds: 10
+          failureThreshold: 3
+        readinessProbe:                        # Лаб. 07: SQL/Redis недоступні -> под NotReady, виключається з Service
+          httpGet:
+            path: /health/ready
+            port: 8080
+          periodSeconds: 10
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 768Mi
